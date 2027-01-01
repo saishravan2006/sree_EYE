@@ -1,60 +1,68 @@
 'use client'
-import {createContext,useContext,useEffect,useState,type ReactNode} from 'react'
+import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
 import {usePathname,useRouter} from 'next/navigation'
 import Link from 'next/link'
 import {House,FileCheck2,Camera} from 'lucide-react'
 import {type Data,fresh} from '../lib/data'
-import {clearPhotos} from "../lib/photos"
+import {clearPhotos} from '../lib/photos'
 import {questions} from '../lib/assessment'
-import {supabase} from '../lib/supabase'
-const key='sree.undereye.v1'
-type Store={data:Data;save:(patch:Partial<Data>)=>boolean;local:boolean;enable:()=>boolean;erase:()=>Promise<boolean>;email:string;signOut:()=>Promise<void>}
+
+type Store={data:Data;save:(patch:Partial<Data>)=>boolean;local:boolean;enable:()=>boolean;erase:()=>Promise<boolean>;username:string;signOut:()=>Promise<void>}
 const C=createContext<Store|null>(null)
 export const useData=()=>useContext(C)!
 const nav=[['Home','/',House],['Assessment Result','/results/',FileCheck2],['Tracker','/tracker/',Camera]] as const
 function Logo(){return <Link className="brand" href="/" aria-label="Sree Undereye home"><span className="mark"><span/></span><span>SREE <b>UNDEREYE</b></span></Link>}
+
 export function Provider({children}:{children:ReactNode}){
- const [data,set]=useState<Data>(fresh),[local,persist]=useState(false),[note,msg]=useState(''),[ready,loaded]=useState(false),[email,setEmail]=useState(''),[userId,setUserId]=useState('')
+ const [data,set]=useState<Data>(fresh),[local,persist]=useState(false),[note,msg]=useState(''),[ready,loaded]=useState(false),[username,setUsername]=useState('')
+ const saveQueue=useRef(Promise.resolve())
  const path=usePathname(),router=useRouter(),isLogin=path==='/login'||path==='/login/'
- async function hydrate(userId:string){
-  if(!supabase)return
-  const {data:row,error}=await supabase.from('user_assessments').select('payload').eq('user_id',userId).maybeSingle()
-  if(error){msg('Could not load your account data. Run supabase/schema.sql in the Supabase SQL Editor, then reload.');return}
-  if(row?.payload){const d=row.payload as Data;if(d.draft&&Number.isInteger(d.step)&&d.step>=0&&d.step<=questions.length){set(d);persist(true);try{localStorage.setItem(key,JSON.stringify(d))}catch{}}}
-  else{try{const raw=localStorage.getItem(key);if(raw){const d=JSON.parse(raw) as Data;if(d.draft&&Number.isInteger(d.step)&&d.step>=0&&d.step<=questions.length){set(d);persist(true);void supabase.from('user_assessments').upsert({user_id:userId,payload:d})}}}catch{msg('Could not read previous browser data.')}}
+ async function hydrate(){
+  const response=await fetch('/api/assessment/',{cache:'no-store'})
+  if(!response.ok)throw new Error('Could not load account data.')
+  const result=await response.json() as {payload?:Data|null}
+  const d=result.payload
+  if(d?.draft&&Number.isInteger(d.step)&&d.step>=0&&d.step<=questions.length)set(d)
+  else set(fresh())
  }
  useEffect(()=>{
-  if(!supabase){loaded(true);return}
   let active=true
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
-   setEmail(session?.user.email||'')
-   setUserId(session?.user.id||'')
-   if(event==='SIGNED_OUT'){try{localStorage.removeItem(key)}catch{}set(fresh());persist(false);loaded(true)}
-   else if(event==='SIGNED_IN'&&session)void hydrate(session.user.id)
-  })
-  void supabase.auth.getSession().then(async({data:result,error})=>{
-   if(!active)return
-   if(error)msg('Could not check your sign-in. Reload and try again.')
-   const user=result.session?.user
-   setEmail(user?.email||'')
-   setUserId(user?.id||'')
-   if(user){persist(true);await hydrate(user.id)}
-   loaded(true)
-  })
-  return()=>{active=false;subscription.unsubscribe()}
+  void (async()=>{
+   try{
+    const response=await fetch('/api/auth/me/',{cache:'no-store'})
+    if(response.ok){const result=await response.json() as {username:string};if(active){setUsername(result.username);persist(true)}await hydrate()}
+   }catch{if(active)msg('Could not load your account. Check the server configuration and reload.')}
+   finally{if(active)loaded(true)}
+  })()
+  return()=>{active=false}
  },[])
- useEffect(()=>{if(ready){if(!email&&!isLogin)router.replace('/login/');else if(email&&isLogin)router.replace('/')}},[email,isLogin,ready,router])
- function save(patch:Partial<Data>){const d={...data,...patch};set(d);persist(true);try{localStorage.setItem(key,JSON.stringify(d))}catch{}if(supabase&&userId){void supabase.from('user_assessments').upsert({user_id:userId,payload:d}).then(({error})=>{if(error)msg('Could not sync your answers to Supabase. Check the SQL setup and connection.');else msg('')},()=>msg('Could not reach Supabase. Your progress is cached in this browser.'))}return true}
+ useEffect(()=>{if(ready){if(!username&&!isLogin)router.replace('/login/');else if(username&&isLogin)router.replace('/')}},[username,isLogin,ready,router])
+ function save(patch:Partial<Data>){
+  const d={...data,...patch};set(d);persist(true)
+  saveQueue.current=saveQueue.current.catch(()=>{}).then(async()=>{const response=await fetch('/api/assessment/',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload:d})});if(!response.ok)throw new Error();msg('')}).catch(()=>msg('Could not save to Supabase. Check the server secret and database setup.'))
+  return true
+ }
  function enable(){return save({})}
- async function erase(){try{await clearPhotos();localStorage.removeItem(key);if(supabase&&userId){const {error}=await supabase.from('user_assessments').delete().eq('user_id',userId);if(error)throw error}persist(true);set(fresh());msg('Assessment data cleared from your account.');return true}catch{msg('Could not clear saved account data. Try again.');return false}}
- async function signOut(){try{localStorage.removeItem(key)}catch{}await supabase?.auth.signOut()}
+ async function erase(){
+  try{
+   await saveQueue.current
+   const response=await fetch('/api/assessment/',{method:'DELETE'})
+   if(!response.ok)throw new Error()
+   await clearPhotos();persist(true);set(fresh());msg('Assessment data cleared from your account.');return true
+  }catch{msg('Could not clear saved account data. Try again.');return false}
+ }
+ async function signOut(){
+  await saveQueue.current
+  await fetch('/api/auth/logout/',{method:'POST'})
+  setUsername('');persist(false);set(fresh());router.replace('/login/')
+ }
  const links=nav.map(([name,url,Icon])=><Link aria-current={path===url?'page':undefined} key={url} href={url}><Icon size={21} strokeWidth={1.6}/>{name}</Link>)
- return <C.Provider value={{data,local,enable,erase,save,email,signOut}}>
- <header><div className="bar"><Logo/>{email&&<nav aria-label="Main">{links}<button className="plain" onClick={()=>void signOut()}>Sign out</button></nav>}</div></header>
- {note&&<div className="banner" role="alert">{note}<button onClick={()=>msg('')}>Dismiss</button></div>}
- {ready&&(isLogin||email)?children:<main className="page" role="status">{ready?'Opening your private account…':'Loading…'}</main>}
- <footer><div><span>Educational guidance, not a medical diagnosis.</span></div></footer>
- {email&&<nav className="bottom" aria-label="Mobile">{links}</nav>}
+ return <C.Provider value={{data,local,enable,erase,save,username,signOut}}>
+  <header><div className="bar"><Logo/>{username&&<nav aria-label="Main">{links}<button className="plain" onClick={()=>void signOut()}>Sign out</button></nav>}</div></header>
+  {note&&<div className="banner" role="alert">{note}<button onClick={()=>msg('')}>Dismiss</button></div>}
+  {ready&&(isLogin||username)?children:<main className="page" role="status">{ready?'Opening your private account…':'Loading…'}</main>}
+  <footer><div><span>Educational guidance, not a medical diagnosis.</span></div></footer>
+  {username&&<nav className="bottom" aria-label="Mobile">{links}</nav>}
  </C.Provider>
 }
 export function Empty({title='Your assessment result'}:{title?:string}){

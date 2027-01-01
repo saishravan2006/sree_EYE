@@ -1,56 +1,36 @@
 # SREE UNDEREYE
 
-A static Next.js / React / TypeScript site. The four pages are Home, Assessment, Assessment Result and Tracker. The assessment has 37 questions followed by a required weekly photo. The result includes a copyable prompt for an AI chat. No API key or server is needed.
+A Next.js / React / TypeScript skincare assessment and weekly tracker. The private sign-in uses usernames and passwords stored as bcrypt hashes in Supabase. Vercel runs the server endpoints that verify credentials and keep each user's assessment separate. Tracker photos remain in the browser.
 
-## Publish on GitHub Pages
+## Local development
 
-1. Extract the ZIP. Open the **sree-undereye** folder in Terminal. The root should contain `package.json`, `app/` and the hidden `.github/` directory.
-2. Make an empty GitHub repository. Do not initialize it with a README, license or .gitignore. Use a public repository only if you are comfortable with the source and the deployed site being public.
-3. Run these commands in the extracted folder. Replace `YOUR_USERNAME` and `YOUR_REPO` with the account and repository name. Use a GitHub account with permission to push workflows.
-
-```sh
-git init
-git add .
-git commit -m "Add SREE UNDEREYE and weekly tracker"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
-git push -u origin main
-```
-
-4. In the repository, go to **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
-5. In **Actions**, select **Publish SREE UNDEREYE** and click **Run workflow** on `main` if the initial push didn't deploy. After the deployment succeeds, open the URL listed under **Settings → Pages**. Subsequent pushes to `main` trigger a new build.
-
-The workflow in `.github/workflows/pages.yml` tests the code and publishes `out/`. It uses the Pages base path automatically, including for a repository URL such as `https://YOUR_USERNAME.github.io/YOUR_REPO/`. Keep the hidden workflow directory when copying the folder. Do not commit `node_modules/`, `out/`, or personal photos.
-
-## Develop locally
-
-Install Node.js 24 and npm. From the folder run:
+Install Node.js 24 and npm. Set `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY` in `.env.local`; the secret key must stay server-side and must never use a `NEXT_PUBLIC_` name. Then run:
 
 ```sh
 npm ci
-npm test
 npm run dev
 ```
 
-Open http://localhost:3000/ and stop the server with Ctrl+C. To build a production copy, run `npm run build`. This produces `out/` with static HTML, JavaScript, fonts and images. Use a web server, not a double-click on the HTML file.
+Open http://localhost:3000/.
 
-## Supabase account storage
+## Supabase setup
 
-The app uses Supabase email/password authentication and stores each user's assessment draft and result in `public.user_assessments`. Row-level security limits each signed-in user to their own row. Tracker photos remain in the browser's local storage.
+1. Run [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor. It creates a private `app_users` table, password verification functions, and the per-user `user_assessments` table.
+2. Add approved users from the SQL Editor with `select public.add_app_user('username', 'A_NEW_UNIQUE_PASSWORD_OF_AT_LEAST_12_CHARACTERS');`. The function hashes the password with bcrypt before storing it. The SQL command itself contains the password, so use a fresh password and don't save or share that query.
+3. The app has a sign-in form only. Users are authenticated by the server using the private table; no Supabase Auth email or confirmation flow is involved. Disable or leave unused Supabase Auth sign-ups.
 
-1. In the Supabase SQL Editor, run [`supabase/schema.sql`](supabase/schema.sql).
-2. In **Authentication → Providers**, enable Email. The app accepts usernames and maps them to internal Supabase Auth email identities (`sreenitha` maps to `sreenitha@gmail.com`, `saishravan` maps to `saishravan@gmail.com`, and other usernames map to `<username>@accounts.sree-undereye.invalid`). In **URL Configuration**, allow `http://localhost:3000/**` and your deployed site URL.
-3. For local development, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`, then restart the dev server. The publishable key is public client configuration; never use a service role key here.
-4. For GitHub Pages, add repository Actions variables named `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`; the Pages workflow supplies them at build time. Add the deployed Pages URL to Supabase's Auth redirect allowlist.
-5. Create each approved account in **Authentication → Users → Add user → Create new user**. Use the username's mapped email, set a password, and auto-confirm the user; no invitation email is needed. Keep public sign-ups disabled. The app is sign-in only and Supabase Auth stores passwords securely; they are not stored in `user_assessments`.
+## Vercel deployment
 
-## Other static hosts
+Connect this GitHub repository to Vercel. In the Vercel project's **Environment Variables**, add these for Production:
 
-For a domain-root deployment use Node.js 24, install with `npm ci`, run `npm run build`, and publish the **contents of out/**. Do not add a single-page app redirect to the home page: each route has its own index.html. For a subfolder, set `NEXT_PUBLIC_BASE_PATH` to the path, e.g. `/sree-undereye`, before building. Leave it unset for a domain root.
+- `NEXT_PUBLIC_SUPABASE_URL`: the Supabase project URL.
+- `SUPABASE_SECRET_KEY`: the Supabase secret key (`sb_secret_...`) or legacy `service_role` key. Set its type to **Secret**. Never expose it in browser code, GitHub variables, or a `NEXT_PUBLIC_` variable.
 
-## Privacy and assessment behavior
+Redeploy after adding or changing variables. The GitHub Actions workflow runs checks and a Next.js build; GitHub Pages cannot host the server-side login endpoints.
 
-- This export does not include the original site's access controls or user data. GitHub Pages can be public. The app does not authenticate visitors or encrypt saved browser data.
-- Assessment answers stay in memory unless the user chooses to save them locally. The weekly tracker stores a resized photo in the user's browser with explicit consent. A week is Monday through Sunday in local time. The user can reuse or replace the current week's photo. Photos are not uploaded or included in the AI prompt.
-- Moving to a different host or browser will not transfer prior photos or answers. Use a trusted browser profile. Do not commit real photos or assessment data to this repository.
-- `lib/example.ts` contains fictional sample answers. `lib/assessment.ts` defines the editable starter values. The hero is generated editorial imagery, not a patient photograph. The app offers educational guidance, not a diagnosis. The user decides whether to send the text prompt to a separate AI service.
+## Data and privacy
+
+- `app_users` stores `username`, a bcrypt `password_hash`, an active flag, and an ID. It never stores plaintext passwords.
+- `user_assessments` stores each user's draft and completed result under that user's ID. Browser clients cannot read these tables directly; the server checks the signed session and scopes all queries to that ID.
+- Assessment photos are stored in the browser's local IndexedDB tracker, not Supabase.
+- `lib/example.ts` contains fictional sample answers. The app offers educational guidance, not a diagnosis.

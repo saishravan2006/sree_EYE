@@ -7,7 +7,9 @@ import {supabase} from '../../lib/supabase'
 function authEmailFor(username:string){
  const normalized=username.trim().toLowerCase()
  if(!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(normalized))return null
- return normalized==='sreenitha'?'sreenitha@gmail.com':`${normalized}@accounts.sree-undereye.invalid`
+ if(normalized==='sreenitha')return 'sreenitha@gmail.com'
+ if(normalized==='saishravan')return 'saishravan@gmail.com'
+ return `${normalized}@accounts.sree-undereye.invalid`
 }
 export default function Login(){
  const router=useRouter(),[username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('')

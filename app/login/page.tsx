@@ -4,16 +4,19 @@ import Link from 'next/link'
 import {useRouter} from 'next/navigation'
 import {supabase} from '../../lib/supabase'
 
-const accountUsername='sreenitha'
-const accountEmail='sreenitha@gmail.com'
+const accountEmails:Record<string,string>={
+ sreenitha:'sreenitha@gmail.com',
+ anush:'anush@accounts.sree-undereye.invalid',
+}
 export default function Login(){
  const router=useRouter(),[signup,setSignup]=useState(false),[username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('')
  async function submit(e:FormEvent){
   e.preventDefault();setBusy(true);setMessage('')
   if(!supabase){setMessage('Supabase is not configured for this site. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in the host environment settings, then rebuild or redeploy.');setBusy(false);return}
-  if(username.trim().toLowerCase()!==accountUsername){setMessage('That username is not enabled for this private account.');setBusy(false);return}
+  const authEmail=accountEmails[username.trim().toLowerCase()]
+  if(!authEmail){setMessage('That username is not enabled for this private app.');setBusy(false);return}
   const base=(process.env.NEXT_PUBLIC_BASE_PATH||'').replace(/\/+$/,'')
-  const result=signup?await supabase.auth.signUp({email:accountEmail,password,options:{emailRedirectTo:`${window.location.origin}${base}/login/`}}):await supabase.auth.signInWithPassword({email:accountEmail,password})
+  const result=signup?await supabase.auth.signUp({email:authEmail,password,options:{emailRedirectTo:`${window.location.origin}${base}/login/`}}):await supabase.auth.signInWithPassword({email:authEmail,password})
   if(result.error)setMessage(result.error.message)
   else if(signup&&!result.data.session)setMessage('Account created, but email confirmation is still on in Supabase. Turn it off in Authentication settings, then sign in here.')
   else router.replace('/')

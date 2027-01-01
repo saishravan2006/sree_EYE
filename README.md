@@ -39,10 +39,10 @@ Open http://localhost:3000/ and stop the server with Ctrl+C. To build a producti
 The app uses Supabase email/password authentication and stores each user's assessment draft and result in `public.user_assessments`. Row-level security limits each signed-in user to their own row. Tracker photos remain in the browser's local storage.
 
 1. In the Supabase SQL Editor, run [`supabase/schema.sql`](supabase/schema.sql).
-2. In **Authentication → Providers**, enable Email and turn off email confirmation before creating the account. The app shows the username `sreenitha` and maps it internally to `sreenitha@gmail.com` for Supabase Auth. In **URL Configuration**, allow `http://localhost:3000/**` and your deployed site URL.
+2. In **Authentication → Providers**, enable Email and turn off email confirmation before creating accounts. The app shows the usernames `sreenitha` and `anush`; it maps them internally to distinct Supabase Auth emails. In **URL Configuration**, allow `http://localhost:3000/**` and your deployed site URL.
 3. For local development, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`, then restart the dev server. The publishable key is public client configuration; never use a service role key here.
 4. For GitHub Pages, add repository Actions variables named `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`; the Pages workflow supplies them at build time. Add the deployed Pages URL to Supabase's Auth redirect allowlist.
-5. Choose **Create an account** on the login page once, using username `sreenitha` and a unique password of at least 8 characters. To keep the app single-user, disable new user signups in Supabase Auth after the account exists. The app then accepts only the configured username; Supabase Auth still stores the internal email and password hash.
+5. Choose **Create an account** on the login page for each allowed username and use a unique password of at least 8 characters. To close registration after creating the allowed accounts, disable new user signups in Supabase Auth. Supabase Auth still stores each internal email and password hash.
 
 ## Other static hosts
 

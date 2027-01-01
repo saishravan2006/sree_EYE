@@ -14,9 +14,9 @@ export default function Login(){
   }catch{setMessage('Could not reach the private login service. Try again.')}
   setBusy(false)
  }
- return <main className="page narrow"><section className="panel"><div className="eyebrow">Private account</div><h1>Sign in</h1><p>Your assessment and results are saved to your Supabase account.</p>
+ return <main className="page narrow"><section className="panel"><div className="eyebrow">Private account</div><h1>Sign in</h1><p>Your assessment and results are saved under your username.</p>
   <form onSubmit={submit}><label className="field">Username<input autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/></label><label className="field">Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
   {message&&<p role="status" className="notice">{message}</p>}<div className="actions"><button className="primary" disabled={busy}>{busy?'Please wait…':'Sign in'}</button></div></form>
-  <p className="small">Only accounts added by the project owner can sign in. Supabase Auth handles passwords; this app never stores them.</p><Link href="/" className="textlink">Back to home</Link>
+  <p className="small">Only accounts added by the project owner can sign in. Passwords are checked on the server and stored as hashes.</p><Link href="/" className="textlink">Back to home</Link>
  </section></main>
 }

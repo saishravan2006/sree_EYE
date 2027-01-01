@@ -12,8 +12,8 @@ export async function POST(request:Request){
   const {data,error}=await supabaseAdmin().rpc('verify_app_login',{p_username:username,p_password:password})
   if(error)throw error
   const user=Array.isArray(data)?data[0]:null
-  if(!user?.id||!user?.username)return NextResponse.json({error:'Username or password is incorrect.'},{status:401})
-  const {token,maxAge}=makeSession(user.id,user.username)
+  if(!user?.user_id||!user?.username)return NextResponse.json({error:'Username or password is incorrect.'},{status:401})
+  const {token,maxAge}=makeSession(user.user_id,user.username)
   const response=NextResponse.json({username:user.username})
   response.cookies.set(sessionCookie,token,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',path:'/',maxAge})
   return response
